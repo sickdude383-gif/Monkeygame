@@ -45,8 +45,8 @@ function mesh(geo,mat,parent=scene){
   const m=new THREE.Mesh(geo,mat); parent.add(m); return m;
 }
 function part(geo,mat,parent,x,y,z){const m=mesh(geo,mat,parent); m.position.set(x,y,z); return m;}
-const ball=r=>new THREE.SphereGeometry(r,24,18), cone=(r,h)=>new THREE.ConeGeometry(r,h,24),
-  cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,20), cap=(r,h)=>new THREE.CapsuleGeometry(r,h,8,20);
+const ball=r=>new THREE.SphereGeometry(r,32,24), cone=(r,h)=>new THREE.ConeGeometry(r,h,24),
+  cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,20), cap=(r,h)=>new THREE.CapsuleGeometry(r,h,12,32);
 function box(x,y,z,w,h,d,m){
   part(new THREE.BoxGeometry(w,h,d),m,scene,x,y,z);
   boxes.push(new THREE.Box3(V(x-w/2,y-h/2,z-d/2),V(x+w/2,y+h/2,z+d/2)));
@@ -58,18 +58,34 @@ box(-6.75,3,12,10.5,6,1,brick); box(6.75,3,12,10.5,6,1,brick); box(0,4.5,12,3,3,
 // Concrete spawn room
 box(0,-.5,16,8,1,8,concrete); box(-4,2,16,1,4,8,concrete); box(4,2,16,1,4,8,concrete);
 box(0,2,20,8,4,1,concrete); box(0,4.3,16,8,.6,8,concrete);
+const leafGeo=new THREE.SphereGeometry(1,8,6), leafMat=new THREE.MeshStandardMaterial({color:0x2c7a45,roughness:.8});
 function pine(x,z,k){
-  part(cyl(.15*k,.6*k),wood,scene,x,.3*k,z);
-  [0,1,2].forEach(i=>part(cone((.8-i*.2)*k,.8*k),0x1f6b3a,scene,x,(.9+i*.45)*k,z));
-  part(ball(.12*k),new THREE.MeshBasicMaterial({color:0xffe066}),scene,x,2.3*k,z);
-  for(let i=0;i<14;i++){
-    const t=i/14, a=i*2.4, r=(.75-t*.6)*k;
-    part(ball(.05*k),new THREE.MeshBasicMaterial({color:[0xff3030,0x30a0ff,0xffd030][i%3]}),scene,x+Math.cos(a)*r,(.6+t*1.4)*k,z+Math.sin(a)*r);
-  }
+  part(new THREE.CylinderGeometry(.08*k,.25*k,3.8*k,20),wood,scene,x,1.9*k,z);
+  boxes.push(new THREE.Box3(V(x-.18*k,0,z-.18*k),V(x+.18*k,3.8*k,z+.18*k)));
+  const leaves=new THREE.InstancedMesh(leafGeo,leafMat,640), o=new THREE.Object3D();
+  let n=0;
+  [.9,1.7,2.5,3.2].forEach((h,i)=>{
+    const len=(1.5-i*.28)*k, y=h*k;
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dz],j)=>{
+      const b=part(new THREE.CylinderGeometry(.035*k,.085*k,len,12),wood,scene,x+dx*len/2,y,z+dz*len/2);
+      if(dx) b.rotation.z=-dx*Math.PI/2; else b.rotation.x=dz*Math.PI/2;
+      const ex=x+dx*len, ez=z+dz*len; // solid branch
+      boxes.push(new THREE.Box3(V(Math.min(x,ex)-.08*k,y-.08*k,Math.min(z,ez)-.08*k),V(Math.max(x,ex)+.08*k,y+.08*k,Math.max(z,ez)+.08*k)));
+      for(let l=0;l<40;l++){ // leaves have no collision
+        const t=.25+.8*l/40, side=(Math.random()-.5)*.6*k;
+        o.position.set(x+dx*len*t+dz*side, y+(Math.random()-.4)*.3*k, z+dz*len*t+dx*side);
+        o.rotation.set(Math.random()-.5,Math.random()*6,Math.random()-.5);
+        o.scale.set(.13*k,.02*k,.05*k); o.updateMatrix(); leaves.setMatrixAt(n++,o.matrix);
+      }
+      part(ball(.07*k),new THREE.MeshBasicMaterial({color:[0xff3030,0x30a0ff,0xffd030][(i+j)%3]}),scene,ex,y-.14*k,ez);
+    });
+  });
+  scene.add(leaves);
+  part(new THREE.OctahedronGeometry(.18*k),new THREE.MeshBasicMaterial({color:0xffe066}),scene,x,3.95*k,z);
 }
 pine(2.6,18.4,.8);
 [[-6,-5],[6,-5],[-6,5],[6,5]].forEach(([x,z])=>{
-  box(x,2,z,1.2,4,1.2,wood); box(x,4.2,z,3,.4,3,snowM);
+  pine(x,z,1.25);
   box(x*.6,.4,z,1.5,.8,1.5,noise(x<0?'#a3222a':'#1d6b45',1));
   part(new THREE.BoxGeometry(.2,.82,1.52),0xe8c14a,scene,x*.6,.4,z);
 });
@@ -88,9 +104,14 @@ const snow=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.05
 const fur=new THREE.MeshStandardMaterial({color:0x7a4a28,roughness:.9}), skin=0x2b2024;
 function torso(){
   const g=new THREE.Group(); scene.add(g);
-  part(cap(.19,.18),fur,g,0,-.45,.14);
-  part(ball(.13),skin,g,0,-.42,.01).scale.set(1,1.2,.5);
-  [-.13,.13].forEach(x=>part(cap(.09,.16),fur,g,x,-.72,.14));
+  part(ball(.23),fur,g,0,-.4,.14).scale.set(1.15,1,.85);
+  part(cap(.16,.2),fur,g,0,-.56,.14);
+  part(ball(.15),skin,g,0,-.45,.01).scale.set(1,1.3,.5);
+  [-1,1].forEach(d=>{
+    part(ball(.11),fur,g,d*.22,-.32,.11);
+    part(cap(.085,.16),fur,g,d*.13,-.72,.14);
+    part(ball(.09),skin,g,d*.13,-.85,.09).scale.set(1,.6,1.4);
+  });
   return g;
 }
 const me=torso();
@@ -158,12 +179,35 @@ const monsters=[monster(-9,-9,'krampus'),monster(9,-9,'snowman'),monster(0,-10,'
 const shots=[0,1,2].map(()=>{const m=part(ball(.14),basic(0xffffff),scene,0,-9,0); m.userData.v=V(); return m;});
 let throwT=3, shotI=0;
 
-// Hands and arms
+// Hands with fingers, and arms with elbows
+const skinM=new THREE.MeshStandardMaterial({color:skin,roughness:.7});
+function makeHand(){
+  const g=new THREE.Group(); scene.add(g);
+  part(ball(.07),fur,g,0,0,.02).scale.set(1,.6,1.1);
+  part(ball(.055),skinM,g,0,-.022,0).scale.set(1,.45,1);
+  const finger=(x,z)=>{
+    const a=new THREE.Group(); a.position.set(x,0,z); g.add(a);
+    part(cap(.018,.04),fur,a,0,0,-.03).rotation.x=Math.PI/2;
+    const b=new THREE.Group(); b.position.z=-.06; a.add(b);
+    part(cap(.016,.03),skinM,b,0,0,-.025).rotation.x=Math.PI/2;
+    return [a,b];
+  };
+  const fingers=[-.04,0,.04].map(x=>finger(x,-.05)), thumb=finger(.06,.02);
+  return {g,fingers,thumb};
+}
 const hands=[0,1].map(i=>{
-  const grip=renderer.xr.getControllerGrip(i); rig.add(grip);
-  const paw=mesh(ball(.09),fur), arm=mesh(cyl(.055,1),fur);
-  return {grip,ball:paw,arm,side:i?1:-1,anchor:null,n:null};
+  const grip=renderer.xr.getControllerGrip(i), aim=renderer.xr.getController(i); rig.add(grip,aim);
+  const m=makeHand();
+  const limb=(a,b)=>mesh(new THREE.CylinderGeometry(a,b,1,24),fur);
+  const h={grip,aim,ball:m.g,m,upper:limb(.055,.075),fore:limb(.065,.05),elbow:mesh(ball(.058),fur),side:i?1:-1,src:null,curl:0,anchor:null,n:null};
+  aim.addEventListener('connected',e=>{h.src=e.data; h.side=e.data.handedness==='left'?-1:1;});
+  return h;
 });
+function stretch(m,a,b){
+  const d=b.clone().sub(a), len=d.length();
+  m.position.copy(a).addScaledVector(d,.5); m.scale.y=len;
+  m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+}
 
 // Sphere vs boxes
 function collide(p,r){
@@ -266,11 +310,16 @@ renderer.setAnimationLoop(()=>{
   const head=headPos(), look=camera.getWorldDirection(V());
   me.position.copy(head); me.rotation.y=Math.atan2(-look.x,-look.z);
   for(const h of hands){
-    const sh=me.localToWorld(V(h.side*.22,-.32,.1));
-    if(!renderer.xr.isPresenting) h.ball.position.copy(me.localToWorld(V(h.side*.3,-.55,-.3)));
-    const d=h.ball.position.clone().sub(sh), len=d.length();
-    h.arm.position.copy(sh).addScaledVector(d,.5); h.arm.scale.y=len;
-    h.arm.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+    const sh=me.localToWorld(V(h.side*.22,-.32,.11));
+    if(renderer.xr.isPresenting) h.aim.getWorldQuaternion(h.ball.quaternion);
+    else{h.ball.position.copy(me.localToWorld(V(h.side*.3,-.55,-.3))); h.ball.quaternion.copy(me.quaternion);}
+    const pull=h.src&&h.src.gamepad?h.src.gamepad.buttons[0].value:(keys.Space?1:0);
+    h.curl+=(pull-h.curl)*Math.min(1,dt*20);
+    for(const [a,b] of h.m.fingers){a.rotation.x=-h.curl*1.3; b.rotation.x=-h.curl*1.5;}
+    const [ta,tb]=h.m.thumb;
+    ta.position.x=-h.side*.06; ta.rotation.set(-h.curl*.5,h.side*(.7-h.curl*.3),0); tb.rotation.x=-h.curl;
+    const elbow=sh.clone().lerp(h.ball.position,.5).add(V(h.side*.09,-.08,.04).applyQuaternion(me.quaternion));
+    stretch(h.upper,sh,elbow); stretch(h.fore,elbow,h.ball.position); h.elbow.position.copy(elbow);
   }
   buttons.forEach(b=>b.wait-=dt);
   for(let i=1;i<1500;i+=3){sp[i]-=dt*.6; if(sp[i]<0)sp[i]=8;}
