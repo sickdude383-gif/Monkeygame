@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monkey Lobby Escape</title>
+<style>
+body{margin:0;overflow:hidden;font-family:sans-serif;touch-action:none}
+#ui{position:fixed;left:12px;bottom:12px;color:#fff;background:#000a;padding:12px;border-radius:10px}
+button{font-size:18px;padding:10px 20px}
+</style>
+</head>
+<body>
+<div id="ui"><button id="vr">Enter VR</button><p id="msg">Desktop test: WASD to move, drag to look</p></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+<script>
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101828);
+scene.fog=new THREE.Fog(0x101828,15,40);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
+camera.position.y=1.6;
+const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x334422,1));
+
+// World: every box is solid and climbable
+const boxes=[];
+function mesh(geo,color,parent=scene){
+  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color}));
+  parent.add(m); return m;
+}
+function box(x,y,z,w,h,d,c){
+  mesh(new THREE.BoxGeometry(w,h,d),c).position.set(x,y,z);
+  boxes.push(new THREE.Box3(V(x-w/2,y-h/2,z-d/2),V(x+w/2,y+h/2,z+d/2)));
+}
+box(0,-.5,0,24,1,24,0x3b6e3b);
+box(0,3,-12,24,6,1,0x6b4f3a); box(0,3,12,24,6,1,0x6b4f3a);
+box(-12,3,0,1,6,24,0x7a5c43); box(12,3,0,1,6,24,0x7a5c43);
+box(0,.5,0,4,1,4,0x8888aa);
+[[-6,-5],[6,-5],[-6,5],[6,5]].forEach(([x,z])=>{
+  box(x,2,z,1.2,4,1.2,0x8b5a2b); box(x,4.2,z,3,.4,3,0x2e8b57);
+  box(x*.6,.4,z,1.5,.8,1.5,0xaa7744);
+});
+
+// Sign
+const cv=document.createElement('canvas'); cv.width=512; cv.height=128;
+const tex=new THREE.CanvasTexture(cv);
+const sign=new THREE.Mesh(new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:tex}));
+sign.position.set(0,4,-11.4); scene.add(sign);
+let lastText='';
+function say(t){
+  if(t===lastText)return; lastText=t;
+  const g=cv.getContext('2d');
+  g.fillStyle='#000'; g.fillRect(0,0,512,128);
+  g.fillStyle='#fff'; g.font='bold 40px sans-serif'; g.textAlign='center';
+  g.fillText(t,256,78); tex.needsUpdate=true;
+}
+
+// Monsters
+const monsters=[[-9,-9,0xcc2222],[9,-9,0x8822cc],[0,-10,0xdd7700]].map(([x,z,c])=>{
+  const g=new THREE.Group(); scene.add(g);
+  mesh(new THREE.SphereGeometry(.6,16,12),c,g);
+  [-.22,.22].forEach(e=>{
+    mesh(new THREE.SphereGeometry(.14,8,8),0xffffff,g).position.set(e,.18,.5);
+    mesh(new THREE.SphereGeometry(.06,8,8),0x000000,g).position.set(e,.18,.63);
+  });
+  [-.3,.3].forEach(e=>mesh(new THREE.ConeGeometry(.12,.45,8),0xeeeecc,g).position.set(e,.65,0));
+  g.userData.home=V(x,.6,z); g.position.copy(g.userData.home);
+  return g;
+});
+
+// Hands
+const hands=[0,1].map(i=>{
+  const grip=renderer.xr.getControllerGrip(i); rig.add(grip);
+  const ball=mesh(new THREE.SphereGeometry(.09,12,10),0x8b5a2b);
+  ball.visible=false;
+  return {grip,ball,anchor:null,n:null};
+});
+
+// Sphere vs boxes
+function collide(p,r){
+  let hit=null; const out=p.clone();
+  for(const b of boxes){
+    const q=b.clampPoint(out,V()), d=out.clone().sub(q), len=d.length();
+    if(len>=r)continue;
+    let n;
+    if(len>1e-5){ n=d.divideScalar(len); out.copy(q).addScaledVector(n,r); }
+    else{
+      let best=1e9,axis,face,s;
+      for(const a of ['x','y','z']){
+        if(out[a]-b.min[a]<best){best=out[a]-b.min[a];axis=a;face=b.min[a];s=-1;}
+        if(b.max[a]-out[a]<best){best=b.max[a]-out[a];axis=a;face=b.max[a];s=1;}
+      }
+      n=V(); n[axis]=s; out[axis]=face+s*r;
+    }
+    hit={point:out,n};
+  }
+  return hit;
+}
+
+const vel=V(); let time=0, best=0;
+const headPos=()=>{rig.updateMatrixWorld(true); return rig.localToWorld(camera.position.clone());};
+function reset(){
+  rig.position.set(0,0,9); vel.set(0,0,0); time=-5;
+  hands.forEach(h=>h.anchor=null);
+  monsters.forEach(m=>m.position.copy(m.userData.home));
+}
+reset();
+
+function gorilla(dt){
+  rig.updateMatrixWorld(true);
+  const move=V(); let touching=0;
+  for(const h of hands){
+    const p=h.grip.getWorldPosition(V());
+    if(h.anchor && (p.clone().sub(h.anchor).dot(h.n)>.03 || p.distanceTo(h.anchor)>.8)) h.anchor=null;
+    if(!h.anchor){
+      const c=collide(p,.09);
+      if(c){h.anchor=c.point.clone(); h.n=c.n;}
+    }
+    if(h.anchor){move.add(h.anchor.clone().sub(p)); touching++;}
+    h.ball.position.copy(h.anchor||p); h.ball.visible=true;
+  }
+  if(touching){
+    move.divideScalar(touching); rig.position.add(move);
+    vel.lerp(move.divideScalar(dt).multiplyScalar(1.15),.35).clampLength(0,7);
+  }else{
+    vel.y-=9.8*dt; rig.position.addScaledVector(vel,dt);
+  }
+}
+
+function body(){
+  for(const [drop,r] of [[0,.2],[.5,.3]]){
+    const p=headPos(); p.y-=drop;
+    const c=collide(p,r);
+    if(!c)continue;
+    rig.position.add(c.point.clone().sub(p));
+    const into=vel.dot(c.n);
+    if(into<0) vel.addScaledVector(c.n,-into);
+    if(c.n.y>.7){vel.x*=.9; vel.z*=.9;}
+  }
+}
+
+// Desktop controls
+const keys={}; let yaw=0,pitch=0,turned=false;
+onkeydown=e=>keys[e.code]=true; onkeyup=e=>keys[e.code]=false;
+renderer.domElement.onpointermove=e=>{
+  if(!e.buttons||renderer.xr.isPresenting)return;
+  yaw-=e.movementX*.005; pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.005));
+};
+
+function snapTurn(){
+  const s=renderer.xr.getSession();
+  let x=0;
+  for(const src of s.inputSources)
+    if(src.handedness==='right'&&src.gamepad) x=src.gamepad.axes[2]||0;
+  if(Math.abs(x)<.3) turned=false;
+  if(Math.abs(x)>.7&&!turned){
+    turned=true;
+    const before=headPos(); rig.rotation.y-=Math.sign(x)*Math.PI/4;
+    rig.position.add(before.sub(headPos()));
+    hands.forEach(h=>h.anchor=null);
+  }
+}
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.max(.001,Math.min(clock.getDelta(),.033));
+  if(renderer.xr.isPresenting){ snapTurn(); gorilla(dt); }
+  else{
+    camera.rotation.set(pitch,yaw,0,'YXZ');
+    const f=(keys.KeyS?1:0)-(keys.KeyW?1:0), r=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+    const d=V(r,0,f).applyAxisAngle(V(0,1,0),yaw).multiplyScalar(4);
+    vel.x=d.x; vel.z=d.z; vel.y-=9.8*dt; rig.position.addScaledVector(vel,dt);
+  }
+  body();
+  const head=headPos();
+  time+=dt;
+  if(time<0) say('Monsters wake in '+Math.ceil(-time));
+  else{
+    say('Survived '+Math.floor(time)+'s   Best '+best+'s');
+    const speed=Math.min(1.3+time*.03,3.5);
+    let caught=false;
+    monsters.forEach((m,i)=>{
+      const to=head.clone().sub(m.position);
+      const flat=V(to.x,0,to.z).normalize();
+      m.position.addScaledVector(flat,speed*(1-i*.15)*dt);
+      m.position.y+=Math.sign(to.y)*Math.min(Math.abs(to.y),.6*dt);
+      const c=collide(m.position,.55);
+      if(c){m.position.copy(c.point); if(Math.abs(c.n.y)<.5)m.position.y+=1.5*dt;}
+      m.lookAt(head.x,m.position.y,head.z);
+      if(m.position.distanceTo(head)<.85) caught=true;
+    });
+    if(caught){best=Math.max(best,Math.floor(time)); reset();}
+  }
+  if(head.y<-5) reset();
+  renderer.render(scene,camera);
+});
+
+const btn=document.getElementById('vr'), msg=document.getElementById('msg');
+btn.onclick=async()=>{
+  try{
+    const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
+    renderer.xr.setReferenceSpaceType('local-floor');
+    await renderer.xr.setSession(s);
+    camera.rotation.set(0,0,0); reset();
+    s.addEventListener('end',()=>{
+      camera.position.set(0,1.6,0); rig.rotation.y=0;
+      hands.forEach(h=>h.ball.visible=false); reset();
+    });
+  }catch(e){ msg.textContent='VR did not start. Open this over https in your headset browser.'; }
+};
+onresize=()=>{
+  if(renderer.xr.isPresenting)return;
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+};
+</script>
+</body>
+</html>
