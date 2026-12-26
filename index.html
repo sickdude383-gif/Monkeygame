@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Monkey Lobby Escape</title>
+<title>Monkey Christmas Escape</title>
 <style>
 body{margin:0;overflow:hidden;font-family:sans-serif;touch-action:none}
 #ui{position:fixed;left:12px;bottom:12px;color:#fff;background:#000a;padding:12px;border-radius:10px}
@@ -11,45 +11,120 @@ button{font-size:18px;padding:10px 20px}
 </style>
 </head>
 <body>
-<div id="ui"><button id="vr">Enter VR</button><p id="msg">Desktop test: WASD to move, drag to look</p></div>
+<div id="ui"><button id="vr">Enter VR</button><p id="msg">Desktop test: WASD to move, drag to look, click buttons</p></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
 <script>
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x101828);
-scene.fog=new THREE.Fog(0x101828,15,40);
+scene.background=new THREE.Color(0x0b1430);
+scene.fog=new THREE.Fog(0x0b1430,14,38);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);
 camera.position.y=1.6;
 const rig=new THREE.Group(); rig.add(camera); scene.add(rig);
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true;
 document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x334422,1));
+scene.add(new THREE.HemisphereLight(0x9fb4ff,0x40404a,.75));
+const moon=new THREE.DirectionalLight(0xbfd0ff,.55); moon.position.set(5,10,3); scene.add(moon);
+const lamp=new THREE.PointLight(0xffc98a,.9,10); lamp.position.set(0,3.3,16); scene.add(lamp);
 
-// World: every box is solid and climbable
-const boxes=[];
-function mesh(geo,color,parent=scene){
-  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color}));
-  parent.add(m); return m;
+function noise(base,rep){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'); g.fillStyle=base; g.fillRect(0,0,128,128);
+  for(let i=0;i<2500;i++){
+    g.fillStyle=Math.random()<.5?'#0000001a':'#ffffff14';
+    g.fillRect(Math.random()*128,Math.random()*128,2,2);
+  }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rep,rep);
+  return new THREE.MeshStandardMaterial({map:t,roughness:.95});
 }
-function box(x,y,z,w,h,d,c){
-  mesh(new THREE.BoxGeometry(w,h,d),c).position.set(x,y,z);
+const snowM=noise('#c9d3e6',8), concrete=noise('#8a8b8e',2), wood=noise('#6a4328',1), brick=noise('#6e2f2a',4);
+const boxes=[];
+function mesh(geo,mat,parent=scene){
+  if(typeof mat==='number') mat=new THREE.MeshStandardMaterial({color:mat,roughness:.8});
+  const m=new THREE.Mesh(geo,mat); parent.add(m); return m;
+}
+function part(geo,mat,parent,x,y,z){const m=mesh(geo,mat,parent); m.position.set(x,y,z); return m;}
+const ball=r=>new THREE.SphereGeometry(r,24,18), cone=(r,h)=>new THREE.ConeGeometry(r,h,24),
+  cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,20), cap=(r,h)=>new THREE.CapsuleGeometry(r,h,8,20);
+function box(x,y,z,w,h,d,m){
+  part(new THREE.BoxGeometry(w,h,d),m,scene,x,y,z);
   boxes.push(new THREE.Box3(V(x-w/2,y-h/2,z-d/2),V(x+w/2,y+h/2,z+d/2)));
 }
-box(0,-.5,0,24,1,24,0x3b6e3b);
-box(0,3,-12,24,6,1,0x6b4f3a); box(0,3,12,24,6,1,0x6b4f3a);
-box(-12,3,0,1,6,24,0x7a5c43); box(12,3,0,1,6,24,0x7a5c43);
-box(0,.5,0,4,1,4,0x8888aa);
+// Arena
+box(0,-.5,0,24,1,24,snowM);
+box(0,3,-12,24,6,1,brick); box(-12,3,0,1,6,24,brick); box(12,3,0,1,6,24,brick);
+box(-6.75,3,12,10.5,6,1,brick); box(6.75,3,12,10.5,6,1,brick); box(0,4.5,12,3,3,1,brick);
+// Concrete spawn room
+box(0,-.5,16,8,1,8,concrete); box(-4,2,16,1,4,8,concrete); box(4,2,16,1,4,8,concrete);
+box(0,2,20,8,4,1,concrete); box(0,4.3,16,8,.6,8,concrete);
+function pine(x,z,k){
+  part(cyl(.15*k,.6*k),wood,scene,x,.3*k,z);
+  [0,1,2].forEach(i=>part(cone((.8-i*.2)*k,.8*k),0x1f6b3a,scene,x,(.9+i*.45)*k,z));
+  part(ball(.12*k),new THREE.MeshBasicMaterial({color:0xffe066}),scene,x,2.3*k,z);
+  for(let i=0;i<14;i++){
+    const t=i/14, a=i*2.4, r=(.75-t*.6)*k;
+    part(ball(.05*k),new THREE.MeshBasicMaterial({color:[0xff3030,0x30a0ff,0xffd030][i%3]}),scene,x+Math.cos(a)*r,(.6+t*1.4)*k,z+Math.sin(a)*r);
+  }
+}
+pine(2.6,18.4,.8);
 [[-6,-5],[6,-5],[-6,5],[6,5]].forEach(([x,z])=>{
-  box(x,2,z,1.2,4,1.2,0x8b5a2b); box(x,4.2,z,3,.4,3,0x2e8b57);
-  box(x*.6,.4,z,1.5,.8,1.5,0xaa7744);
+  box(x,2,z,1.2,4,1.2,wood); box(x,4.2,z,3,.4,3,snowM);
+  box(x*.6,.4,z,1.5,.8,1.5,noise(x<0?'#a3222a':'#1d6b45',1));
+  part(new THREE.BoxGeometry(.2,.82,1.52),0xe8c14a,scene,x*.6,.4,z);
 });
+pine(0,0,1.8); pine(-9,8,1.2); pine(9,-2,1.4);
+for(let i=0;i<60;i++){ // wall lights
+  const m=new THREE.MeshBasicMaterial({color:[0xff4040,0x40ff70,0xffd040,0x50a0ff][i%4]});
+  const k=-11+(i%20)*1.16, side=Math.floor(i/20);
+  part(ball(.09),m,scene,side==0?k:side==1?-11.4:11.4,3.4+Math.sin(i*1.6)*.15,side==0?-11.4:k);
+}
+const sp=new Float32Array(1500);
+for(let i=0;i<1500;i+=3){sp[i]=Math.random()*24-12; sp[i+1]=Math.random()*8; sp[i+2]=Math.random()*23-12;}
+const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+const snow=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:.05})); scene.add(snow);
+
+// Smooth monkey player
+const fur=new THREE.MeshStandardMaterial({color:0x7a4a28,roughness:.9}), skin=0x2b2024;
+function torso(){
+  const g=new THREE.Group(); scene.add(g);
+  part(cap(.19,.18),fur,g,0,-.45,.14);
+  part(ball(.13),skin,g,0,-.42,.01).scale.set(1,1.2,.5);
+  [-.13,.13].forEach(x=>part(cap(.09,.16),fur,g,x,-.72,.14));
+  return g;
+}
+const me=torso();
+const model=torso(); model.position.set(-2.4,.9,19); model.rotation.y=-.88;
+part(ball(.2),fur,model,0,0,.1);
+part(ball(.14),skin,model,0,-.03,-.04).scale.z=.6;
+[-.2,.2].forEach(x=>{part(ball(.08),fur,model,x,.04,.1); part(cap(.06,.4),fur,model,x*1.4,-.48,.12);});
+part(cone(.17,.3),0xc4202c,model,0,.27,.1); part(ball(.06),0xffffff,model,0,.45,.1);
+
+// Wall computer: touch buttons with your hand
+function label(text,w,h,x,y,z,color){
+  const c=document.createElement('canvas'); c.width=256; c.height=Math.round(256*h/w);
+  const g=c.getContext('2d'); g.fillStyle=color; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#fff'; g.font='bold 30px monospace'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text,128,c.height/2);
+  const m=part(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}),scene,x,y,z);
+  m.rotation.y=Math.PI/2; return m;
+}
+const furs=[0x7a4a28,0x222222,0xb02a2a,0x2a7a40,0x2a50a0,0xe0e0e0];
+let furI=0, hard=1, chill=false;
+label('MONKE COMPUTER',1.6,.35,-3.48,1.55,16,'#0a5a2a');
+const buttons=[
+  ['FUR COLOR',()=>fur.color.set(furs[++furI%furs.length])],
+  ['EASY/HARD',()=>hard=hard===1?1.5:hard===1.5?.6:1],
+  ['SNOW',()=>snow.visible=!snow.visible],
+  ['PEACE MODE',()=>chill=!chill]
+].map(([t,fn],i)=>({m:label(t,.5,.2,-3.44,.85,17-i*.62,'#8a1c24'),fn,wait:0}));
+const press=b=>{if(b.wait<=0){b.fn(); b.wait=.8;}};
 
 // Sign
 const cv=document.createElement('canvas'); cv.width=512; cv.height=128;
 const tex=new THREE.CanvasTexture(cv);
 const sign=new THREE.Mesh(new THREE.PlaneGeometry(8,2),new THREE.MeshBasicMaterial({map:tex}));
-sign.position.set(0,4,-11.4); scene.add(sign);
+sign.position.set(0,4,-11.3); scene.add(sign);
 let lastText='';
 function say(t){
   if(t===lastText)return; lastText=t;
@@ -59,25 +134,35 @@ function say(t){
   g.fillText(t,256,78); tex.needsUpdate=true;
 }
 
-// Monsters
-const monsters=[[-9,-9,0xcc2222],[9,-9,0x8822cc],[0,-10,0xdd7700]].map(([x,z,c])=>{
+// Three different monsters
+const basic=c=>new THREE.MeshBasicMaterial({color:c});
+function monster(x,z,type){
   const g=new THREE.Group(); scene.add(g);
-  mesh(new THREE.SphereGeometry(.6,16,12),c,g);
-  [-.22,.22].forEach(e=>{
-    mesh(new THREE.SphereGeometry(.14,8,8),0xffffff,g).position.set(e,.18,.5);
-    mesh(new THREE.SphereGeometry(.06,8,8),0x000000,g).position.set(e,.18,.63);
-  });
-  [-.3,.3].forEach(e=>mesh(new THREE.ConeGeometry(.12,.45,8),0xeeeecc,g).position.set(e,.65,0));
-  g.userData.home=V(x,.6,z); g.position.copy(g.userData.home);
+  const eyes=(y,f,c)=>[-.13,.13].forEach(e=>part(ball(.05),basic(c),g,e,y,f));
+  if(type==='krampus'){ // fast, charges in bursts
+    part(cap(.35,.4),0x2a1a16,g,0,0,0); part(ball(.28),0x3a2218,g,0,.6,.05); eyes(.65,.31,0xff2020);
+    [-.2,.2].forEach(e=>part(cone(.08,.5),0xd8ccb0,g,e,.98,0).rotation.z=-e*2);
+    part(cap(.04,.22),0xb01828,g,0,.45,.34);
+  }else if(type==='snowman'){ // slow, throws snowballs
+    part(ball(.5),0xeef2ff,g,0,-.15,0); part(ball(.33),0xeef2ff,g,0,.5,0); eyes(.58,.29,0x101010);
+    part(cone(.06,.35),0xff7a10,g,0,.48,.45).rotation.x=Math.PI/2;
+    part(cyl(.22,.3),0x151515,g,0,.9,0);
+  }else{ // nutcracker: only moves when you look away
+    part(cyl(.28,.7),0xc4202c,g,0,-.1,0); part(cyl(.22,.35),0xe0b090,g,0,.42,0); eyes(.48,.21,0x40c0ff);
+    part(cyl(.24,.45),0x151515,g,0,.82,0); part(new THREE.BoxGeometry(.3,.1,.05),0xffffff,g,0,.32,.22);
+  }
+  g.userData={home:V(x,.65,z),type}; g.position.copy(g.userData.home);
   return g;
-});
+}
+const monsters=[monster(-9,-9,'krampus'),monster(9,-9,'snowman'),monster(0,-10,'nutcracker')];
+const shots=[0,1,2].map(()=>{const m=part(ball(.14),basic(0xffffff),scene,0,-9,0); m.userData.v=V(); return m;});
+let throwT=3, shotI=0;
 
-// Hands
+// Hands and arms
 const hands=[0,1].map(i=>{
   const grip=renderer.xr.getControllerGrip(i); rig.add(grip);
-  const ball=mesh(new THREE.SphereGeometry(.09,12,10),0x8b5a2b);
-  ball.visible=false;
-  return {grip,ball,anchor:null,n:null};
+  const paw=mesh(ball(.09),fur), arm=mesh(cyl(.055,1),fur);
+  return {grip,ball:paw,arm,side:i?1:-1,anchor:null,n:null};
 });
 
 // Sphere vs boxes
@@ -104,7 +189,8 @@ function collide(p,r){
 const vel=V(); let time=0, best=0;
 const headPos=()=>{rig.updateMatrixWorld(true); return rig.localToWorld(camera.position.clone());};
 function reset(){
-  rig.position.set(0,0,9); vel.set(0,0,0); time=-5;
+  rig.position.set(0,0,18); vel.set(0,0,0); time=0;
+  shots.forEach(m=>m.position.y=-9);
   hands.forEach(h=>h.anchor=null);
   monsters.forEach(m=>m.position.copy(m.userData.home));
 }
@@ -121,7 +207,8 @@ function gorilla(dt){
       if(c){h.anchor=c.point.clone(); h.n=c.n;}
     }
     if(h.anchor){move.add(h.anchor.clone().sub(p)); touching++;}
-    h.ball.position.copy(h.anchor||p); h.ball.visible=true;
+    h.ball.position.copy(h.anchor||p);
+    for(const b of buttons) if(p.distanceTo(b.m.position)<.2) press(b);
   }
   if(touching){
     move.divideScalar(touching); rig.position.add(move);
@@ -176,23 +263,56 @@ renderer.setAnimationLoop(()=>{
     vel.x=d.x; vel.z=d.z; vel.y-=9.8*dt; rig.position.addScaledVector(vel,dt);
   }
   body();
-  const head=headPos();
-  time+=dt;
-  if(time<0) say('Monsters wake in '+Math.ceil(-time));
-  else{
+  const head=headPos(), look=camera.getWorldDirection(V());
+  me.position.copy(head); me.rotation.y=Math.atan2(-look.x,-look.z);
+  for(const h of hands){
+    const sh=me.localToWorld(V(h.side*.22,-.32,.1));
+    if(!renderer.xr.isPresenting) h.ball.position.copy(me.localToWorld(V(h.side*.3,-.55,-.3)));
+    const d=h.ball.position.clone().sub(sh), len=d.length();
+    h.arm.position.copy(sh).addScaledVector(d,.5); h.arm.scale.y=len;
+    h.arm.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  }
+  buttons.forEach(b=>b.wait-=dt);
+  for(let i=1;i<1500;i+=3){sp[i]-=dt*.6; if(sp[i]<0)sp[i]=8;}
+  sg.attributes.position.needsUpdate=true;
+  if(head.z>12 || chill){
+    say(chill?'Peace mode':'Merry Christmas! Best '+best+'s');
+    time=0;
+    monsters.forEach(m=>m.position.copy(m.userData.home));
+    shots.forEach(m=>m.position.y=-9);
+  }else{
+    time+=dt;
     say('Survived '+Math.floor(time)+'s   Best '+best+'s');
-    const speed=Math.min(1.3+time*.03,3.5);
     let caught=false;
-    monsters.forEach((m,i)=>{
-      const to=head.clone().sub(m.position);
-      const flat=V(to.x,0,to.z).normalize();
-      m.position.addScaledVector(flat,speed*(1-i*.15)*dt);
-      m.position.y+=Math.sign(to.y)*Math.min(Math.abs(to.y),.6*dt);
-      const c=collide(m.position,.55);
-      if(c){m.position.copy(c.point); if(Math.abs(c.n.y)<.5)m.position.y+=1.5*dt;}
-      m.lookAt(head.x,m.position.y,head.z);
-      if(m.position.distanceTo(head)<.85) caught=true;
+    if(time>3) monsters.forEach(m=>{
+      const t=m.userData.type, to=head.clone().sub(m.position);
+      let speed=1.3;
+      if(t==='krampus') speed=time%5<1.5?3.6:1;
+      if(t==='snowman') speed=.8;
+      if(t==='nutcracker') speed=look.dot(to.clone().negate().normalize())>.6?0:3;
+      speed*=hard;
+      m.position.addScaledVector(V(to.x,0,to.z).normalize(),speed*dt);
+      if(t!=='snowman' && speed>0) m.position.y+=Math.sign(to.y)*Math.min(Math.abs(to.y),.7*dt);
+      const c=collide(m.position,.5);
+      if(c){m.position.copy(c.point); if(Math.abs(c.n.y)<.5&&speed>0)m.position.y+=1.5*dt;}
+      m.position.z=Math.min(m.position.z,10.8);
+      if(speed>0) m.lookAt(head.x,m.position.y,head.z);
+      if(m.position.distanceTo(head)<.8) caught=true;
+      if(t==='snowman' && (throwT-=dt*hard)<0){
+        throwT=3;
+        const s=shots[shotI++%3]; s.position.copy(m.position); s.position.y+=.5;
+        const d=head.clone().sub(s.position), T=Math.max(.4,d.length()/8);
+        s.userData.v.copy(d.divideScalar(T)); s.userData.v.y+=4.9*T;
+      }
     });
+    for(const s of shots){
+      if(s.position.y<0) continue;
+      s.userData.v.y-=9.8*dt; s.position.addScaledVector(s.userData.v,dt);
+      if(s.position.distanceTo(head)<.35){
+        vel.set(s.userData.v.x*.6,3,s.userData.v.z*.6);
+        hands.forEach(h=>h.anchor=null); s.position.y=-9;
+      }else if(collide(s.position,.1)) s.position.y=-9;
+    }
     if(caught){best=Math.max(best,Math.floor(time)); reset();}
   }
   if(head.y<-5) reset();
@@ -208,9 +328,14 @@ btn.onclick=async()=>{
     camera.rotation.set(0,0,0); reset();
     s.addEventListener('end',()=>{
       camera.position.set(0,1.6,0); rig.rotation.y=0;
-      hands.forEach(h=>h.ball.visible=false); reset();
+      reset();
     });
   }catch(e){ msg.textContent='VR did not start. Open this over https in your headset browser.'; }
+};
+renderer.domElement.onclick=e=>{
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);
+  for(const b of buttons) if(ray.intersectObject(b.m).length) press(b);
 };
 onresize=()=>{
   if(renderer.xr.isPresenting)return;
